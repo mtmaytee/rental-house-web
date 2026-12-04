@@ -1,5 +1,6 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL;
 
+/* ---------- Users ---------- */
 export type User = {
   user_id: number;
   role: "LANDLORD" | "TENANT";
@@ -25,6 +26,7 @@ export type UserCreate = {
   line_id?: string | null;
 };
 
+/* ---------- Properties ---------- */
 export type PropertyStatus = "AVAILABLE" | "RENTED" | "MAINTENANCE";
 
 export type Property = {
@@ -55,6 +57,7 @@ export type PropertyCreate = {
   status?: PropertyStatus;
 };
 
+/* ---------- Contracts ---------- */
 export type ContractStatus = "ACTIVE" | "EXPIRED" | "TERMINATED";
 export type DepositStatus = "HELD" | "REFUNDED" | "FORFEITED";
 
@@ -109,6 +112,7 @@ export type ContractUpdate = {
   status?: ContractStatus | null;
 };
 
+/* ---------- Rent payments ---------- */
 export type PaymentStatus =
   | "PENDING"
   | "PARTIAL"
@@ -135,6 +139,7 @@ export type RecordPayment = {
   paid_date: string;
 };
 
+/* ---------- Utility bills ---------- */
 export type UtilityType = "WATER" | "ELECTRICITY" | "PHONE";
 export type VerificationStatus = "PENDING_VERIFY" | "VERIFIED" | "REJECTED";
 
@@ -165,6 +170,7 @@ export type UtilityBillFilters = {
   verification_status?: VerificationStatus;
 };
 
+/* ---------- Inspections ---------- */
 export type InspectionType = "MOVE_IN" | "PERIODIC" | "MOVE_OUT";
 
 export type Inspection = {
@@ -189,7 +195,11 @@ export type InspectionCreate = {
   notes?: string | null;
 };
 
-export type MaintenanceCategory = "MINOR_REPAIR" | "MAJOR_REPAIR" | "RENOVATION";
+/* ---------- Maintenance ---------- */
+export type MaintenanceCategory =
+  | "MINOR_REPAIR"
+  | "MAJOR_REPAIR"
+  | "RENOVATION";
 export type ResponsibleParty = "LANDLORD" | "TENANT";
 export type MaintenanceStatus =
   | "OPEN"
@@ -224,6 +234,7 @@ export type MaintenanceUpdate = {
   status?: MaintenanceStatus | null;
 };
 
+/* ---------- HTTP helper ---------- */
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -237,8 +248,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         msg = body.detail;
       } else if (Array.isArray(body.detail)) {
         msg = body.detail
-          .map((d: { loc: (string | number)[]; msg: string }) =>
-            `${d.loc.slice(1).join(".")}: ${d.msg}`
+          .map(
+            (d: { loc: (string | number)[]; msg: string }) =>
+              `${d.loc.slice(1).join(".")}: ${d.msg}`
           )
           .join("\n");
       }
@@ -251,14 +263,18 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+/* ---------- API ---------- */
 export const api = {
+  // users
   listUsers: (role?: string) =>
     request<User[]>(`/users${role ? `?role=${role}` : ""}`),
   createUser: (data: UserCreate) =>
     request<User>("/users", { method: "POST", body: JSON.stringify(data) }),
   deleteUser: (id: number) =>
     request<void>(`/users/${id}`, { method: "DELETE" }),
-    listProperties: () => request<Property[]>("/properties"),
+
+  // properties
+  listProperties: () => request<Property[]>("/properties"),
   createProperty: (data: PropertyCreate) =>
     request<Property>("/properties", {
       method: "POST",
@@ -271,7 +287,9 @@ export const api = {
     }),
   deleteProperty: (id: number) =>
     request<void>(`/properties/${id}`, { method: "DELETE" }),
-    listContracts: () => request<Contract[]>("/contracts"),
+
+  // contracts
+  listContracts: () => request<Contract[]>("/contracts"),
   createContract: (data: ContractCreate) =>
     request<Contract>("/contracts", {
       method: "POST",
@@ -284,7 +302,9 @@ export const api = {
     }),
   deleteContract: (id: number) =>
     request<void>(`/contracts/${id}`, { method: "DELETE" }),
-    listContractPayments: (contractId: number) =>
+
+  // rent payments
+  listContractPayments: (contractId: number) =>
     request<RentPayment[]>(`/contracts/${contractId}/payments`),
   payRent: (contractId: number, data: RecordPayment) =>
     request<RentPayment[]>(`/contracts/${contractId}/payments/pay`, {
@@ -303,4 +323,63 @@ export const api = {
   },
   overdueSummary: (contractId: number) =>
     request<unknown>(`/contracts/${contractId}/overdue-summary`),
+
+  // utility bills
+  listUtilityBills: (f: UtilityBillFilters = {}) => {
+    const p = new URLSearchParams();
+    Object.entries(f).forEach(([k, v]) => {
+      if (v !== undefined) p.set(k, String(v));
+    });
+    const q = p.toString();
+    return request<UtilityBill[]>(`/utility-bills${q ? `?${q}` : ""}`);
+  },
+  createUtilityBill: (data: UtilityBillCreate) =>
+    request<UtilityBill>("/utility-bills", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  verifyUtilityBill: (
+    id: number,
+    data: {
+      verification_status: "VERIFIED" | "REJECTED";
+      note?: string | null;
+    }
+  ) =>
+    request<UtilityBill>(`/utility-bills/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deleteUtilityBill: (id: number) =>
+    request<void>(`/utility-bills/${id}`, { method: "DELETE" }),
+
+  // inspections
+  listInspections: (contractId?: number) =>
+    request<Inspection[]>(
+      `/inspections${contractId ? `?contract_id=${contractId}` : ""}`
+    ),
+  createInspection: (data: InspectionCreate) =>
+    request<Inspection>("/inspections", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  deleteInspection: (id: number) =>
+    request<void>(`/inspections/${id}`, { method: "DELETE" }),
+
+  // maintenance
+  listMaintenance: (contractId?: number) =>
+    request<MaintenanceRequest[]>(
+      `/maintenance${contractId ? `?contract_id=${contractId}` : ""}`
+    ),
+  createMaintenance: (data: MaintenanceCreate) =>
+    request<MaintenanceRequest>("/maintenance", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateMaintenance: (id: number, data: MaintenanceUpdate) =>
+    request<MaintenanceRequest>(`/maintenance/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deleteMaintenance: (id: number) =>
+    request<void>(`/maintenance/${id}`, { method: "DELETE" }),
 };
